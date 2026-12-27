@@ -129,6 +129,12 @@
       color: #000000;
     }
 
+    .btn-ios {
+      background: #000000;
+      color: var(--c);
+      border: 2px solid var(--c);
+    }
+
     .btn-done {
       background: #111111;
       color: var(--verde);
@@ -243,6 +249,7 @@
       <div class="alarm-row">
         <input id="minsInput" type="number" min="1" max="999" />
         <button class="btn btn-primary" onclick="activateAlarm()">▶ ACTIVAR ALARMA</button>
+        <button class="btn btn-ios" onclick="addIOSAlarm()">📅 ALARMA iPHONE (.ics)</button>
         <span id="alarmFeedback" style="font-size:12px;font-weight:700;"></span>
       </div>
     </div>
@@ -399,6 +406,41 @@
         `Palabras: ${countWords(el.value)}/${MAX_WORDS}`;
     }
 
+    function crearAlarmaIOS(titulo, minutos) {
+      const inicio = new Date(Date.now() + minutos * 60000);
+      const fin = new Date(inicio.getTime() + 5 * 60000);
+
+      const fmt = (d) =>
+        d.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+
+      const ics = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//SuperAlarma4X//ES",
+        "BEGIN:VEVENT",
+        `DTSTART:${fmt(inicio)}`,
+        `DTEND:${fmt(fin)}`,
+        `SUMMARY:⏰ ${titulo}`,
+        "BEGIN:VALARM",
+        "TRIGGER:-PT0M",
+        "ACTION:DISPLAY",
+        `DESCRIPTION:${titulo}`,
+        "END:VALARM",
+        "END:VEVENT",
+        "END:VCALENDAR"
+      ].join("\r\n");
+
+      const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "alarma.ics";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
     function activateAlarm() {
       if (!currentQuadId) return;
       const q = QUADRANTS.find(x => x.id === currentQuadId);
@@ -411,6 +453,22 @@
       state[currentQuadId].alarmActive = true;
       saveState();
       document.getElementById("alarmFeedback").textContent = `Activada (${mins} min)`;
+    }
+
+    function addIOSAlarm() {
+      if (!currentQuadId) return;
+      const q = QUADRANTS.find(x => x.id === currentQuadId);
+      const mins = Math.max(1, parseInt(document.getElementById("minsInput").value, 10) || 1);
+      const title = enforceFiveWords(document.getElementById("titleInput").value) || q.defaultTitle;
+
+      state[currentQuadId].title = title;
+      state[currentQuadId].minutes = mins;
+      state[currentQuadId].secondsLeft = mins * 60;
+      state[currentQuadId].alarmActive = true;
+      saveState();
+
+      crearAlarmaIOS(title, mins);
+      document.getElementById("alarmFeedback").textContent = `Añadida a iPhone (${mins} min)`;
     }
 
     function saveAndClose() {
