@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>SUPER ALARMA 4X</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --verde: #00FF88;
+      --verde-flood: #062617;
+      --amarillo: #FFE600;
+      --amarillo-flood: #262204;
+      --naranja: #FF7A00;
+      --naranja-flood: #291302;
+      --rojo: #FF1E42;
+      --rojo-flood: #2B040C;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      padding: 10px;
+      background: var(--bg);
+      color: #FFFFFF;
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .grid-4x {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      gap: 10px;
+      flex: 1;
+      min-height: calc(100dvh - 20px);
+    }
+
+    .quad {
+      background: #050505;
+      border: 2px solid var(--c);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      cursor: pointer;
+      box-shadow: 0 0 10px color-mix(in srgb, var(--c) 35%, transparent);
+      transition: transform 0.08s ease;
+    }
+
+    .quad:active {
+      transform: scale(0.985);
+    }
+
+    .quad-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      color: var(--c);
+    }
+
+    .quad-title {
+      text-align: center;
+      font-size: clamp(16px, 3.6vw, 28px);
+      font-weight: 800;
+      line-height: 1.15;
+      word-break: break-word;
+      margin: 10px 0;
+    }
+
+    .quad-sub {
+      text-align: center;
+      font-size: 11px;
+      color: var(--c);
+      opacity: 0.95;
+    }
+
+    .flood-view {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+      min-height: calc(100dvh - 20px);
+      background: var(--flood);
+      border: 3px solid var(--c);
+      border-radius: 14px;
+      padding: 16px;
+      gap: 12px;
+    }
+
+    .flood-view.active {
+      display: flex;
+    }
+
+    .flood-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-weight: 800;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .btn-back {
+      background: #000000;
+      color: var(--c);
+    }
+
+    .btn-primary {
+      background: var(--c);
+      color: #000000;
+    }
+
+    .btn-done {
+      background: #111111;
+      color: var(--verde);
+    }
+
+    label {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    textarea {
+      width: 100%;
+      background: #0A0A0A;
+      color: #FFFFFF;
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 15px;
+      font-family: inherit;
+    }
+
+    input[type="text"].title-input {
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    textarea {
+      min-height: 110px;
+      resize: vertical;
+    }
+
+    .word-count {
+      font-size: 11px;
+      color: var(--c);
+      text-align: right;
+      margin-top: 4px;
+    }
+
+    .alarm-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .alarm-row input {
+      width: 80px;
+      text-align: center;
+      font-weight: 800;
+      color: var(--c);
+    }
+
+    .footer-actions {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: auto;
+      padding-top: 8px;
+    }
+
+    .alert-banner {
+      display: none;
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      z-index: 999;
+      background: #140307;
+      border: 2px solid #FFFFFF;
+      border-radius: 10px;
+      padding: 12px 14px;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .alert-banner.show {
+      display: flex;
+    }
+  </style>
+</head>
+<body>
+  <div id="alertBanner" class="alert-banner">
+    <div>
+      <div id="alertTag" style="font-size:11px;font-weight:800;color:#FF1E42;">¡ALARMA!</div>
+      <div id="alertTitle" style="font-size:16px;font-weight:800;"></div>
+    </div>
+    <button class="btn btn-primary" onclick="dismissAlert()">OK</button>
+  </div>
+
+  <div id="gridView" class="grid-4x"></div>
+
+  <div id="floodView" class="flood-view">
+    <div class="flood-header">
+      <button class="btn btn-back" onclick="closeFlood()">← 4 BLOQUES</button>
+      <span id="floodUrgency" style="font-size:11px;font-weight:800;"></span>
+    </div>
+
+    <div>
+      <label for="titleInput">ACTIVIDAD (MÁXIMO 5 PALABRAS)</label>
+      <input id="titleInput" class="title-input" type="text" oninput="onTitleInput()" />
+      <div id="wordCount" class="word-count">Palabras: 0/5</div>
+    </div>
+
+    <div>
+      <label>ALARMA / BLOQUE (MINUTOS)</label>
+      <div class="alarm-row">
+        <input id="minsInput" type="number" min="1" max="999" />
+        <button class="btn btn-primary" onclick="activateAlarm()">▶ ACTIVAR ALARMA</button>
+        <span id="alarmFeedback" style="font-size:12px;font-weight:700;"></span>
+      </div>
+    </div>
+
+    <div>
+      <label for="notesInput">DETALLES Y NOTAS RÁPIDAS</label>
+      <textarea id="notesInput" placeholder="Pasos concretos, enlaces o recordatorios..."></textarea>
+    </div>
+
+    <div class="footer-actions">
+      <button class="btn btn-done" onclick="completeTask()">✓ COMPLETADA</button>
+      <button class="btn btn-primary" onclick="saveAndClose()">GUARDAR</button>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "super_alarma_4x_web_v1";
+    const MAX_WORDS = 5;
+
+    const QUADRANTS = [
+      { id: "verde", label: "URGENCIA BAJA", color: "var(--verde)", flood: "var(--verde-flood)", defaultTitle: "TAREA VERDE MAX 5 PALABRAS", minutes: 20 },
+      { id: "amarillo", label: "URGENCIA MEDIA", color: "var(--amarillo)", flood: "var(--amarillo-flood)", defaultTitle: "TAREA AMARILLA MAX 5 PALABRAS", minutes: 15 },
+      { id: "naranja", label: "URGENCIA ALTA", color: "var(--naranja)", flood: "var(--naranja-flood)", defaultTitle: "TAREA NARANJA MAX 5 PALABRAS", minutes: 30 },
+      { id: "rojo", label: "MÁS URGENTE", color: "var(--rojo)", flood: "var(--rojo-flood)", defaultTitle: "TAREA ROJA MAX 5 PALABRAS", minutes: 45 }
+    ];
+
+    function enforceFiveWords(str) {
+      const words = (str || "").trim().split(/\s+/).filter(Boolean);
+      return words.slice(0, MAX_WORDS).join(" ");
+    }
+
+    function countWords(str) {
+      const words = (str || "").trim().split(/\s+/).filter(Boolean);
+      return words.length;
+    }
+
+    function loadState() {
+      const base = {};
+      for (const q of QUADRANTS) {
+        base[q.id] = {
+          title: enforceFiveWords(q.defaultTitle),
+          minutes: q.minutes,
+          notes: "",
+          alarmActive: false,
+          secondsLeft: 0
+        };
+      }
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          for (const q of QUADRANTS) {
+            if (parsed[q.id]) {
+              base[q.id] = {
+                ...base[q.id],
+                ...parsed[q.id],
+                title: enforceFiveWords(parsed[q.id].title || base[q.id].title)
+              };
+            }
+          }
+        }
+      } catch (_) {}
+      return base;
+    }
+
+    let state = loadState();
+    let currentQuadId = null;
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      renderGrid();
+    }
+
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60).toString().padStart(2, "0");
+      const s = (sec % 60).toString().padStart(2, "0");
+      return `${m}:${s}`;
+    }
+
+    function renderGrid() {
+      const grid = document.getElementById("gridView");
+      grid.innerHTML = "";
+
+      for (const q of QUADRANTS) {
+        const item = state[q.id];
+        const card = document.createElement("div");
+        card.className = "quad";
+        card.style.setProperty("--c", q.color);
+        card.onclick = () => openFlood(q.id);
+
+        const subText = item.alarmActive && item.secondsLeft > 0
+          ? `⏱ ${formatTime(item.secondsLeft)}`
+          : (item.notes && item.notes.trim() ? "📝 Con notas" : "Tocar para abrir");
+
+        card.innerHTML = `
+          <div class="quad-top">
+            <span>${q.id.toUpperCase()}</span>
+            <span>${q.label}</span>
+          </div>
+          <div class="quad-title">${escapeHtml(enforceFiveWords(item.title))}</div>
+          <div class="quad-sub">${subText}</div>
+        `;
+        grid.appendChild(card);
+      }
+    }
+
+    function escapeHtml(text) {
+      return text
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function openFlood(qId) {
+      const q = QUADRANTS.find(x => x.id === qId);
+      if (!q) return;
+      currentQuadId = qId;
+      const item = state[qId];
+
+      document.getElementById("gridView").style.display = "none";
+      const flood = document.getElementById("floodView");
+      flood.style.setProperty("--c", q.color);
+      flood.style.setProperty("--flood", q.flood);
+      flood.classList.add("active");
+
+      document.getElementById("floodUrgency").textContent = q.label;
+      document.getElementById("floodUrgency").style.color = q.color;
+
+      const titleEl = document.getElementById("titleInput");
+      titleEl.value = enforceFiveWords(item.title);
+      onTitleInput();
+
+      document.getElementById("minsInput").value = item.minutes || q.minutes;
+      document.getElementById("notesInput").value = item.notes || "";
+      document.getElementById("alarmFeedback").textContent =
+        item.alarmActive && item.secondsLeft > 0 ? `Activa: ${formatTime(item.secondsLeft)}` : "";
+    }
+
+    function closeFlood() {
+      currentQuadId = null;
+      document.getElementById("floodView").classList.remove("active");
+      document.getElementById("gridView").style.display = "grid";
+      renderGrid();
+    }
+
+    function onTitleInput() {
+      const el = document.getElementById("titleInput");
+      const wc = countWords(el.value);
+      if (wc > MAX_WORDS) {
+        el.value = enforceFiveWords(el.value);
+      }
+      document.getElementById("wordCount").textContent =
+        `Palabras: ${countWords(el.value)}/${MAX_WORDS}`;
+    }
+
+    function activateAlarm() {
+      if (!currentQuadId) return;
+      const q = QUADRANTS.find(x => x.id === currentQuadId);
+      const mins = Math.max(1, parseInt(document.getElementById("minsInput").value, 10) || 1);
+      const title = enforceFiveWords(document.getElementById("titleInput").value) || q.defaultTitle;
+
+      state[currentQuadId].title = title;
+      state[currentQuadId].minutes = mins;
+      state[currentQuadId].secondsLeft = mins * 60;
+      state[currentQuadId].alarmActive = true;
+      saveState();
+      document.getElementById("alarmFeedback").textContent = `Activada (${mins} min)`;
+    }
+
+    function saveAndClose() {
+      if (!currentQuadId) return;
+      const q = QUADRANTS.find(x => x.id === currentQuadId);
+      const title = enforceFiveWords(document.getElementById("titleInput").value) || q.defaultTitle;
+      const mins = Math.max(1, parseInt(document.getElementById("minsInput").value, 10) || 15);
+      const notes = document.getElementById("notesInput").value.trim();
+
+      state[currentQuadId].title = title;
+      state[currentQuadId].minutes = mins;
+      state[currentQuadId].notes = notes;
+      saveState();
+      closeFlood();
+    }
+
+    function completeTask() {
+      if (!currentQuadId) return;
+      state[currentQuadId].title = "LIBRE ASIGNAR TAREA";
+      state[currentQuadId].notes = "";
+      state[currentQuadId].alarmActive = false;
+      state[currentQuadId].secondsLeft = 0;
+      saveState();
+      closeFlood();
+    }
+
+    function triggerAlertUI(q, title) {
+      const banner = document.getElementById("alertBanner");
+      document.getElementById("alertTag").textContent = `¡TIEMPO! · ${q.label}`;
+      document.getElementById("alertTitle").textContent = enforceFiveWords(title);
+      banner.classList.add("show");
+      if (navigator.vibrate) {
+        navigator.vibrate([250, 120, 250]);
+      }
+    }
+
+    function dismissAlert() {
+      document.getElementById("alertBanner").classList.remove("show");
+    }
+
+    setInterval(() => {
+      let dirty = false;
+      for (const q of QUADRANTS) {
+        const item = state[q.id];
+        if (item.alarmActive && item.secondsLeft > 0) {
+          item.secondsLeft -= 1;
+          dirty = true;
+          if (item.secondsLeft === 0) {
+            item.alarmActive = false;
+            triggerAlertUI(q, item.title);
+          }
+        }
+      }
+      if (dirty) {
+        saveState();
+      }
+    }, 1000);
+
+    renderGrid();
+  </script>
+</body>
+</html>
