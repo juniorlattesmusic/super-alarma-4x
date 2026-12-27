@@ -1,0 +1,9 @@
+{
+  "name": "Super Alarma 4X",
+  "short_name": "Alarma 4X",
+  "start_url": "/super-alarma-4x/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": []
+}
