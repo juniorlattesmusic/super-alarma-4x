@@ -193,6 +193,13 @@
       color: var(--c);
     }
 
+    .helper-note {
+      font-size: 11px;
+      opacity: 0.85;
+      line-height: 1.35;
+      margin-top: 4px;
+    }
+
     .footer-actions {
       display: flex;
       justify-content: space-between;
@@ -215,6 +222,7 @@
       justify-content: space-between;
       align-items: center;
       gap: 10px;
+      cursor: pointer;
     }
 
     .alert-banner.show {
@@ -223,12 +231,12 @@
   </style>
 </head>
 <body>
-  <div id="alertBanner" class="alert-banner">
+  <div id="alertBanner" class="alert-banner" onclick="dismissAlert()">
     <div>
-      <div id="alertTag" style="font-size:11px;font-weight:800;color:#FF1E42;">¡ALARMA!</div>
+      <div id="alertTag" style="font-size:11px;font-weight:800;color:#FF1E42;">¡ALARMA! (Toca aquí para quitar)</div>
       <div id="alertTitle" style="font-size:16px;font-weight:800;"></div>
     </div>
-    <button class="btn btn-primary" onclick="dismissAlert()">OK</button>
+    <button class="btn btn-primary" onclick="event.stopPropagation(); dismissAlert()">QUITAR</button>
   </div>
 
   <div id="gridView" class="grid-4x"></div>
@@ -250,8 +258,12 @@
       <div class="alarm-row">
         <input id="minsInput" type="number" min="1" max="999" />
         <button class="btn btn-primary" onclick="activateAlarm()">▶ ACTIVAR ALARMA</button>
-        <button class="btn btn-ios" onclick="addIOSAlarm()">📅 ALARMA iPHONE (.ics)</button>
+        <button class="btn btn-ios" onclick="addIOSAlarm()">📅 AVISO iPHONE (.ics)</button>
+        <button class="btn btn-ios" onclick="pedirPermisoOneSignal()">🔔 PERMISO PUSH</button>
         <span id="alarmFeedback" style="font-size:12px;font-weight:700;"></span>
+      </div>
+      <div class="helper-note">
+        En iPhone: usa <b>📅 AVISO iPHONE (.ics)</b> para que el aviso salte por el sistema aunque bloquees la pantalla.
       </div>
     </div>
 
@@ -267,7 +279,7 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "super_alarma_4x_web_v1";
+    const STORAGE_KEY = "super_alarma_4x_web_v3";
     const MAX_WORDS = 5;
     const ONESIGNAL_APP_ID = "4d0d12e1-9ca7-4d3d-8ca4-ce487f266bdf";
 
@@ -277,6 +289,55 @@
       { id: "naranja", label: "URGENCIA ALTA", color: "var(--naranja)", flood: "var(--naranja-flood)", defaultTitle: "TAREA NARANJA MAX 5 PALABRAS", minutes: 30 },
       { id: "rojo", label: "MÁS URGENTE", color: "var(--rojo)", flood: "var(--rojo-flood)", defaultTitle: "TAREA ROJA MAX 5 PALABRAS", minutes: 45 }
     ];
+
+    let oneSignalReady = false;
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+
+    function initOneSignalSafe() {
+      try {
+        if (document.getElementById("onesignal-sdk-v16")) return;
+        const s = document.createElement("script");
+        s.id = "onesignal-sdk-v16";
+        s.src = "https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js";
+        s.defer = true;
+        s.onload = () => {
+          window.OneSignalDeferred.push(async function(OneSignal) {
+            try {
+              await OneSignal.init({
+                appId: ONESIGNAL_APP_ID,
+                allowLocalhostAsSecureOrigin: true
+              });
+              oneSignalReady = true;
+            } catch (_) {}
+          });
+        };
+        document.head.appendChild(s);
+      } catch (_) {}
+    }
+
+    async function pedirPermisoOneSignal() {
+      const fb = document.getElementById("alarmFeedback");
+      try {
+        initOneSignalSafe();
+        window.OneSignalDeferred.push(async function(OneSignal) {
+          try {
+            if (!oneSignalReady) {
+              await OneSignal.init({
+                appId: ONESIGNAL_APP_ID,
+                allowLocalhostAsSecureOrigin: true
+              });
+              oneSignalReady = true;
+            }
+            await OneSignal.Notifications.requestPermission();
+            if (fb) fb.textContent = "Permiso Push comprobado";
+          } catch (_) {
+            if (fb) fb.textContent = "Abre desde Pantalla de inicio";
+          }
+        });
+      } catch (_) {
+        if (fb) fb.textContent = "Revisa permisos en iOS";
+      }
+    }
 
     function enforceFiveWords(str) {
       const words = (str || "").trim().split(/\s+/).filter(Boolean);
@@ -296,6 +357,7 @@
           minutes: q.minutes,
           notes: "",
           alarmActive: false,
+          endAt: 0,
           secondsLeft: 0
         };
       }
@@ -328,9 +390,50 @@
     }
 
     function formatTime(sec) {
-      const m = Math.floor(sec / 60).toString().padStart(2, "0");
-      const s = (sec % 60).toString().padStart(2, "0");
+      const safeSec = Math.max(0, Math.floor(sec));
+      const m = Math.floor(safeSec / 60).toString().padStart(2, "0");
+      const s = (safeSec % 60).toString().padStart(2, "0");
       return `${m}:${s}`;
+    }
+
+    function syncTimers() {
+      const now = Date.now();
+      let dirty = false;
+
+      for (const q of QUADRANTS) {
+        const item = state[q.id];
+        if (item.alarmActive && item.endAt > 0) {
+          const remaining = Math.ceil((item.endAt - now) / 1000);
+          if (remaining > 0) {
+            if (item.secondsLeft !== remaining) {
+              item.secondsLeft = remaining;
+              dirty = true;
+            }
+          } else {
+            item.secondsLeft = 0;
+            item.alarmActive = false;
+            item.endAt = 0;
+            dirty = true;
+            triggerAlertUI(q, item.title);
+          }
+        }
+      }
+
+      if (currentQuadId && state[currentQuadId]) {
+        const curr = state[currentQuadId];
+        const fb = document.getElementById("alarmFeedback");
+        if (fb) {
+          fb.textContent = curr.alarmActive && curr.secondsLeft > 0
+            ? `Activa: ${formatTime(curr.secondsLeft)}`
+            : "";
+        }
+      }
+
+      if (dirty) {
+        saveState();
+      } else {
+        renderGrid();
+      }
     }
 
     function renderGrid() {
@@ -370,6 +473,7 @@
     }
 
     function openFlood(qId) {
+      dismissAlert();
       const q = QUADRANTS.find(x => x.id === qId);
       if (!q) return;
       currentQuadId = qId;
@@ -443,15 +547,18 @@
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
     }
 
-    function pedirPermisoNotificacionesSeguro() {
-      try {
-        if ("Notification" in window && Notification.permission === "default") {
-          Notification.requestPermission().catch(() => {});
-        }
-      } catch (_) {}
+    function startCountdownForCurrent(mins, title) {
+      const now = Date.now();
+      state[currentQuadId].title = title;
+      state[currentQuadId].minutes = mins;
+      state[currentQuadId].endAt = now + mins * 60000;
+      state[currentQuadId].secondsLeft = mins * 60;
+      state[currentQuadId].alarmActive = true;
+      dismissAlert();
+      saveState();
     }
 
     function activateAlarm() {
@@ -460,12 +567,7 @@
       const mins = Math.max(1, parseInt(document.getElementById("minsInput").value, 10) || 1);
       const title = enforceFiveWords(document.getElementById("titleInput").value) || q.defaultTitle;
 
-      state[currentQuadId].title = title;
-      state[currentQuadId].minutes = mins;
-      state[currentQuadId].secondsLeft = mins * 60;
-      state[currentQuadId].alarmActive = true;
-      saveState();
-      pedirPermisoNotificacionesSeguro();
+      startCountdownForCurrent(mins, title);
       document.getElementById("alarmFeedback").textContent = `Activada (${mins} min)`;
     }
 
@@ -475,15 +577,9 @@
       const mins = Math.max(1, parseInt(document.getElementById("minsInput").value, 10) || 1);
       const title = enforceFiveWords(document.getElementById("titleInput").value) || q.defaultTitle;
 
-      state[currentQuadId].title = title;
-      state[currentQuadId].minutes = mins;
-      state[currentQuadId].secondsLeft = mins * 60;
-      state[currentQuadId].alarmActive = true;
-      saveState();
-      pedirPermisoNotificacionesSeguro();
-
+      startCountdownForCurrent(mins, title);
       crearAlarmaIOS(title, mins);
-      document.getElementById("alarmFeedback").textContent = `Añadida a iPhone (${mins} min)`;
+      document.getElementById("alarmFeedback").textContent = `Aviso iPhone listo (${mins} min)`;
     }
 
     function saveAndClose() {
@@ -505,6 +601,7 @@
       state[currentQuadId].title = "LIBRE ASIGNAR TAREA";
       state[currentQuadId].notes = "";
       state[currentQuadId].alarmActive = false;
+      state[currentQuadId].endAt = 0;
       state[currentQuadId].secondsLeft = 0;
       saveState();
       closeFlood();
@@ -512,7 +609,7 @@
 
     function triggerAlertUI(q, title) {
       const banner = document.getElementById("alertBanner");
-      document.getElementById("alertTag").textContent = `¡TIEMPO! · ${q.label}`;
+      document.getElementById("alertTag").textContent = `¡TIEMPO! · ${q.label} (Toca para quitar)`;
       document.getElementById("alertTitle").textContent = enforceFiveWords(title);
       banner.classList.add("show");
       if (navigator.vibrate) {
@@ -521,47 +618,18 @@
     }
 
     function dismissAlert() {
-      document.getElementById("alertBanner").classList.remove("show");
+      const banner = document.getElementById("alertBanner");
+      if (banner) banner.classList.remove("show");
     }
 
-    setInterval(() => {
-      let dirty = false;
-      for (const q of QUADRANTS) {
-        const item = state[q.id];
-        if (item.alarmActive && item.secondsLeft > 0) {
-          item.secondsLeft -= 1;
-          dirty = true;
-          if (item.secondsLeft === 0) {
-            item.alarmActive = false;
-            triggerAlertUI(q, item.title);
-          }
-        }
-      }
-      if (dirty) {
-        saveState();
-      }
-    }, 1000);
+    setInterval(syncTimers, 1000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) syncTimers();
+    });
 
-    renderGrid();
-
-    // Carga OneSignal en segundo plano sin bloquear el renderizado de la app
+    syncTimers();
     window.addEventListener("load", () => {
-      try {
-        const s = document.createElement("script");
-        s.src = "https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js";
-        s.async = true;
-        s.onload = () => {
-          window.OneSignalDeferred = window.OneSignalDeferred || [];
-          window.OneSignalDeferred.push(async function(OneSignal) {
-            try {
-              await OneSignal.init({
-                appId: ONESIGNAL_APP_ID
-              });
-            } catch (_) {}
-          });
-        };
-        document.body.appendChild(s);
-      } catch (_) {}
+      setTimeout(initOneSignalSafe, 300);
     });
   </script>
 </body>
